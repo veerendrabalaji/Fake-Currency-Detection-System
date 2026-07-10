@@ -1,0 +1,445 @@
+================================================================================
+                    INDIAN NOTE DETECTION SYSTEM
+                         PROJECT DOCUMENTATION
+================================================================================
+
+OVERVIEW
+--------
+
+The Indian Note Detection System is a modern web application designed to detect,
+validate, and authenticate Indian currency notes (₹10, ₹20, ₹50, ₹100, ₹200, 
+₹500, ₹2000) using advanced AI-powered image analysis. The system combines 
+Google's Gemini AI model with traditional image processing techniques to 
+provide accurate note detection and authenticity verification.
+
+The project is built with a React + TypeScript frontend and a FastAPI Python 
+backend, creating a full-stack solution for currency note validation. The 
+system stores detection history in a SQLite database and provides real-time 
+analysis results with confidence scores and security feature detection.
+
+================================================================================
+TECHNOLOGY STACK
+================================================================================
+
+FRONTEND:
+---------
+- React 19 with TypeScript: Modern UI framework for building interactive user interfaces
+- Vite: Fast build tool and development server
+- Tailwind CSS: Utility-first CSS framework for responsive design
+- React Router DOM: Client-side routing for navigation
+
+BACKEND:
+--------
+- FastAPI: Modern Python web framework for building REST APIs
+- SQLite: Lightweight database for storing detection history
+- Pillow (PIL): Python imaging library for image processing
+- NumPy: Numerical computing library for image analysis
+- Requests: HTTP library for API calls to Gemini
+- Uvicorn: ASGI server for running FastAPI application
+
+AI/ML:
+------
+- Google Gemini 2.5 Flash: Multimodal AI model for image analysis and note detection
+
+================================================================================
+GEMINI AI INTEGRATION
+================================================================================
+
+HOW GEMINI IS INTEGRATED:
+--------------------------
+
+1. API Configuration:
+   - The system uses Google's Gemini 2.5 Flash model via the Generative Language API
+   - API endpoint: https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent
+   - Authentication is handled through an API key stored in the backend configuration
+   - The API key is passed in the request headers as "x-goog-api-key"
+
+2. Image Processing Pipeline:
+   - When a user uploads an image, it is first processed using Pillow (PIL)
+   - The image is converted to base64 encoding for transmission to Gemini API
+   - MIME type is determined based on the image format (PNG, JPEG, etc.)
+   - The base64-encoded image is embedded in the API request payload
+
+3. Prompt Engineering:
+   - A structured prompt is sent to Gemini requesting JSON-formatted analysis
+   - The prompt instructs Gemini to:
+     * Identify the denomination (₹10, ₹20, ₹50, ₹100, ₹200, ₹500, ₹2000)
+     * Determine authenticity based on security features
+     * Analyze print quality, colors, and dimensions
+     * Provide confidence scores
+     * List detected security features
+   - The prompt specifically requests ONLY valid JSON output for easy parsing
+
+4. Response Processing:
+   - Gemini returns a JSON response containing:
+     * amount: Detected denomination
+     * is_authentic: Boolean authenticity status
+     * confidence: Confidence score (0-100)
+     * security_features: Array of detected security features
+     * validation_details: Brief explanation of the analysis
+     * notes: Additional observations
+   - The backend parses the JSON response, handling edge cases where Gemini 
+     might include extra text
+   - JSON extraction uses brace-counting algorithm to handle nested structures
+
+5. Error Handling:
+   - Network timeouts are set to 30 seconds
+   - HTTP exceptions are caught and returned as user-friendly error messages
+   - JSON parsing errors are handled gracefully with fallback mechanisms
+   - API failures are logged and reported to the frontend
+
+================================================================================
+HOW THE SYSTEM WORKS
+================================================================================
+
+ARCHITECTURE OVERVIEW:
+---------------------
+
+The system follows a client-server architecture with clear separation of concerns:
+
+┌─────────────┐         ┌──────────────┐         ┌─────────────┐
+│   React     │  HTTP   │   FastAPI    │  HTTP   │   Gemini    │
+│  Frontend   │◄───────►│   Backend    │◄───────►│     API     │
+└─────────────┘         └──────────────┘         └─────────────┘
+                              │
+                              │ SQLite
+                              ▼
+                        ┌─────────────┐
+                        │   Database   │
+                        └─────────────┘
+
+WORKFLOW:
+---------
+
+1. USER INTERACTION:
+   - User navigates to the Detection page
+   - User can either:
+     * Upload an image file from their device
+     * Use the device camera to capture a note in real-time
+   - The frontend displays a preview of the selected/captured image
+
+2. IMAGE SUBMISSION:
+   - User clicks "Detect Note" button
+   - Frontend creates a FormData object with the image file
+   - POST request is sent to /detect-note endpoint
+   - Loading state is shown to the user
+
+3. BACKEND PROCESSING:
+   a. Image Reception:
+      - FastAPI receives the uploaded file
+      - Image is opened using Pillow library
+      - Image format and properties are analyzed
+   
+   b. Image Quality Analysis:
+      - Sharpness is calculated using Laplacian variance
+      - Brightness and contrast are measured
+      - Quality score (0-100) is computed
+   
+   c. Security Feature Detection (Traditional):
+      - Watermark detection: Analyzes left region of image for darker areas
+      - Security thread: Checks center vertical region for variations
+      - Hologram: Inferred from image quality metrics
+      - Microprinting: Detected based on image resolution
+   
+   d. Gemini AI Analysis:
+      - Image is converted to base64
+      - Structured prompt is created
+      - API request is sent to Gemini with image and prompt
+      - Response is parsed and validated
+   
+   e. Data Integration:
+      - Gemini results are combined with traditional analysis
+      - Amount validation ensures it matches supported denominations
+      - Security features are consolidated from both sources
+      - Confidence scores are calculated
+
+4. DATABASE STORAGE:
+   - Detection results are stored in SQLite database
+   - Fields stored include:
+     * Timestamp
+     * Authenticity status
+     * Detected amount
+     * Image path (saved to uploads/ directory)
+     * Confidence score
+     * Security features list
+     * Image quality score
+     * Additional notes
+
+5. RESPONSE TO USER:
+   - JSON response is sent back to frontend containing:
+     * Detection ID
+     * Authenticity status (true/false)
+     * Detected denomination
+     * Currency (INR)
+     * Confidence score
+     * Image quality score
+     * List of security features
+     * Validation details
+     * User-friendly message
+   - Frontend displays results in a formatted card
+   - Results show visual indicators (green for authentic, red for fake)
+
+6. HISTORY TRACKING:
+   - All detections are automatically saved
+   - Users can view history with filtering options:
+     * Filter by amount
+     * Filter by authenticity status
+     * Filter by date range
+     * Pagination support (limit/offset)
+   - Statistics page provides:
+     * Total detections
+     * Authentic vs fake counts
+     * Amount distribution
+     * Recent activity (7 days)
+     * Average confidence scores
+     * Daily activity charts
+
+================================================================================
+KEY FEATURES
+================================================================================
+
+1. MULTIMODAL AI DETECTION:
+   - Uses Gemini's vision capabilities to analyze note images
+   - Understands context, colors, text, and visual patterns
+   - Provides natural language explanations
+
+2. DUAL ANALYSIS APPROACH:
+   - Traditional image processing for basic feature detection
+   - AI-powered analysis for comprehensive understanding
+   - Results are combined for higher accuracy
+
+3. SECURITY FEATURE DETECTION:
+   - Watermark detection
+   - Security thread identification
+   - Hologram analysis
+   - Microprinting detection
+   - See-through feature recognition
+   - Color-shift feature analysis
+
+4. REAL-TIME CAMERA CAPTURE:
+   - Direct camera access via browser API
+   - Live preview before capture
+   - Mobile-friendly with back camera support
+   - Automatic image optimization
+
+5. COMPREHENSIVE HISTORY:
+   - SQLite database for persistent storage
+   - Advanced filtering and search
+   - Statistics and analytics
+   - Export capabilities
+
+6. RESPONSIVE UI:
+   - Modern design with Tailwind CSS
+   - Mobile-first approach
+   - Touch-friendly interface
+   - Accessible color schemes
+
+================================================================================
+TECHNICAL IMPLEMENTATION DETAILS
+================================================================================
+
+IMAGE PROCESSING:
+-----------------
+
+1. Quality Analysis:
+   - Laplacian operator for sharpness detection
+   - Statistical analysis of pixel values
+   - Normalized scoring algorithm
+   - Formula: quality = (sharpness/100)*40 + (brightness/255)*30 + (contrast/100)*30
+
+2. Security Feature Detection:
+   - Region-based analysis (left, center, right)
+   - Statistical variance calculations
+   - Threshold-based detection
+   - Resolution-dependent feature detection
+
+3. Amount Detection (Traditional Fallback):
+   - Aspect ratio matching
+   - Color analysis (RGB statistics)
+   - Size normalization
+   - Multi-factor scoring system
+
+AUTHENTICATION VALIDATION:
+--------------------------
+
+The system validates notes based on:
+1. Dimensions: Checks width/height ratios against known note sizes
+2. Aspect Ratio: Validates against expected ratios for each denomination
+3. Security Features: Compares detected features with required features
+4. Image Quality: Ensures sufficient quality for accurate analysis
+
+Validation Score Calculation:
+- Dimensions: 25 points
+- Aspect Ratio: 20 points
+- Security Features: 35 points (proportional to found/required)
+- Image Quality: 20 points
+- Threshold: 60 points for authentic classification
+
+API ENDPOINTS:
+--------------
+
+1. POST /detect-note
+   - Accepts: multipart/form-data with image file
+   - Returns: Detection result with authenticity, amount, confidence, etc.
+   - Processing time: ~2-5 seconds (depends on Gemini API response)
+
+2. GET /history
+   - Query parameters: limit, offset, amount, is_authentic, start_date, end_date
+   - Returns: Paginated list of detection history
+   - Supports filtering and pagination
+
+3. GET /statistics
+   - Returns: Comprehensive statistics including counts, distributions, trends
+   - Calculates: Authentic percentage, amount distribution, daily activity
+
+4. DELETE /history/{id}
+   - Deletes specific detection record
+   - Returns success message
+
+5. DELETE /history
+   - Clears all detection history
+   - Returns count of deleted records
+
+6. GET /health
+   - Health check endpoint
+   - Returns server status and timestamp
+
+DATABASE SCHEMA:
+---------------
+
+Table: note_detections
+- id: INTEGER PRIMARY KEY AUTOINCREMENT
+- timestamp: TEXT (ISO format)
+- is_authentic: INTEGER (0 or 1)
+- amount: INTEGER (denomination)
+- image_path: TEXT (relative path to uploaded image)
+- notes: TEXT (additional information)
+- confidence_score: REAL (0-100)
+- security_features: TEXT (comma-separated list)
+- image_quality: REAL (0-100)
+
+FRONTEND ARCHITECTURE:
+---------------------
+
+1. Routing:
+   - React Router for client-side navigation
+   - Routes: /, /detection, /history, /statistics, /about
+
+2. State Management:
+   - React hooks (useState, useEffect, useRef)
+   - Local component state
+   - API state management
+
+3. API Integration:
+   - Fetch API for HTTP requests
+   - Error handling with user-friendly messages
+   - Loading states and error states
+
+4. Camera Integration:
+   - MediaDevices.getUserMedia() API
+   - Canvas API for image capture
+   - Stream management and cleanup
+
+================================================================================
+SECURITY CONSIDERATIONS
+================================================================================
+
+1. API KEY MANAGEMENT:
+   - Currently stored in backend code (should be moved to environment variables)
+   - Should use .env file with python-dotenv
+   - Never exposed to frontend
+
+2. IMAGE STORAGE:
+   - Images stored locally in uploads/ directory
+   - Timestamp-based naming prevents conflicts
+   - Should implement cleanup for old images
+
+3. CORS CONFIGURATION:
+   - Currently allows all origins (*)
+   - Should be restricted to specific domains in production
+
+4. INPUT VALIDATION:
+   - File type validation (images only)
+   - File size limits (should be implemented)
+   - Image format validation
+
+================================================================================
+DEPLOYMENT
+================================================================================
+
+FRONTEND:
+---------
+- Build command: npm run build
+- Output: dist/ directory with static files
+- Can be deployed to:
+  * Vercel (configured with vercel.json)
+  * Netlify
+  * Any static hosting service
+
+BACKEND:
+--------
+- Run with: python main.py or uvicorn main:app --host 0.0.0.0 --port 8000
+- Production: Use gunicorn or uvicorn with multiple workers
+- Environment: Python 3.8+
+- Dependencies: Install from requirements.txt
+
+DATABASE:
+---------
+- SQLite database (note_history.db)
+- Automatically created on first run
+- No additional setup required
+- For production: Consider PostgreSQL for better performance
+
+================================================================================
+FUTURE ENHANCEMENTS
+================================================================================
+
+1. MACHINE LEARNING:
+   - Train custom CNN model for note detection
+   - Fine-tune on Indian currency note dataset
+   - Improve accuracy beyond Gemini analysis
+
+2. ADVANCED SECURITY FEATURES:
+   - UV light detection for security threads
+   - Magnetic ink detection
+   - Raised print detection
+   - Serial number validation
+
+3. PERFORMANCE OPTIMIZATION:
+   - Image compression before API calls
+   - Caching of similar images
+   - Batch processing capabilities
+
+4. USER FEATURES:
+   - User accounts and authentication
+   - Personal detection history
+   - Export reports (PDF, CSV)
+   - Mobile app version
+
+5. INTEGRATION:
+   - OCR for serial number extraction
+   - Blockchain for note tracking
+   - Integration with banking systems
+
+================================================================================
+CONCLUSION
+================================================================================
+
+The Indian Note Detection System successfully integrates Google's Gemini AI 
+with traditional image processing techniques to provide accurate currency note 
+detection and authentication. The system demonstrates:
+
+- Modern full-stack development practices
+- AI/ML integration with vision models
+- Real-time image processing
+- Comprehensive data management
+- User-friendly interface design
+
+The combination of Gemini's advanced vision capabilities with traditional 
+computer vision techniques creates a robust solution for currency note 
+validation, suitable for educational, commercial, or security applications.
+
+================================================================================
+END OF DOCUMENTATION
+================================================================================
+
